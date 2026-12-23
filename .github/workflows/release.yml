@@ -1,0 +1,48 @@
+name: Release EXE
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build GUI exe
+        shell: pwsh
+        run: |
+          $env:PATH = "C:\msys64\mingw64\bin;$env:PATH"
+          $env:CGO_ENABLED = "1"
+          go build -ldflags="-H windowsgui" -o adb-battery-health.exe .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package artifacts
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_type == 'tag' && github.ref_name || 'v0.1.0' }}".TrimStart('v')
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item adb-battery-health.exe "dist/adb-battery-health-$version.exe"
+          Compress-Archive -Path adb-battery-health.exe -DestinationPath "dist/adb-battery-health-$version-windows-x64.zip"
+          Get-ChildItem dist
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.1.0' }}
+          name: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.1.0' }}
+          files: |
+            dist/adb-battery-health-*.exe
+            dist/adb-battery-health-*-windows-x64.zip
+          generate_release_notes: true
